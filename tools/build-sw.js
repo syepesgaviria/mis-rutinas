@@ -16,6 +16,7 @@ function listar(dir){
 const archivos = fijos.concat(...carpetas.map(listar));
 const hash = crypto.createHash('sha256');
 for (const a of archivos) hash.update(a).update(fs.readFileSync(path.join(raiz, a)));
+hash.update(fs.readFileSync(path.join(__dirname, 'sw.template.js'))); /* un cambio en la plantilla también es versión nueva */
 const version = hash.digest('hex').slice(0, 12);
 
 const plantilla = fs.readFileSync(path.join(__dirname, 'sw.template.js'), 'utf8');

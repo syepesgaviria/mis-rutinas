@@ -12,7 +12,9 @@ self.addEventListener('install', function(e){
     /* en lotes, para no abrir cientos de conexiones a la vez */
     var lotes = [], n = 20;
     for (var i = 0; i < ARCHIVOS.length; i += n) lotes.push(ARCHIVOS.slice(i, i + n));
-    return lotes.reduce(function(p, lote){ return p.then(function(){ return c.addAll(lote.map(urlDe)); }); }, Promise.resolve());
+    /* cache: 'reload' va al servidor y no a la caché HTTP del navegador: GitHub Pages la deja 10 minutos, y sin esto una
+       versión abierta justo después de publicar se armaba con el app.js anterior y se quedaba así (12 dic 2026) */
+    return lotes.reduce(function(p, lote){ return p.then(function(){ return c.addAll(lote.map(function(a){ return new Request(urlDe(a), { cache: 'reload' }); })); }); }, Promise.resolve());
   }).then(function(){ return self.skipWaiting(); }));
 });
 
