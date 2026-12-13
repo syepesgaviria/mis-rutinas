@@ -69,11 +69,11 @@ const ENPAUSA = d => !!d && d.rest === true && d.pausa === true && (d.items || [
   // 1. al abrir, el ajuste se aplica una vez y avisa
   ok(aplicado, 'el ajuste de la rodilla queda registrado en el ciclo');
   const aviso = await page.locator('.toast').innerText().catch(() => '');
-  ok(/Pierna A y Pierna B en pausa por la terapia de rodilla/.test(aviso) && /11 ene 2027/.test(aviso) && /3 días/.test(aviso) && /superserie de cadera/.test(aviso), 'el aviso dice qué cambió: ' + aviso);
+  ok(/Pierna A, Pierna B y Cardio en pausa por la terapia de rodilla/.test(aviso) && /11 ene 2027/.test(aviso) && /3 días de pierna y 2 de cardio/.test(aviso) && /superserie de cadera/.test(aviso), 'el aviso dice qué cambió: ' + aviso);
   await page.screenshot({ path: path.join(SALIDA, 'rod1-aviso.png') });
   await page.waitForTimeout(800);
   let e = await estado();
-  ok(JSON.stringify(e.ciclo.principal.pausa) === JSON.stringify({ tipos: ['pa', 'pb'], hasta: '2027-01-11', motivo: 'la terapia de rodilla' }), 'la pausa queda guardada en el ciclo: ' + JSON.stringify(e.ciclo.principal.pausa));
+  ok(JSON.stringify(e.ciclo.principal.pausa) === JSON.stringify({ tipos: ['pa', 'pb', 'cd'], hasta: '2027-01-11', motivo: 'la terapia de rodilla' }), 'la pausa queda guardada en el ciclo: ' + JSON.stringify(e.ciclo.principal.pausa));
 
   // 2. días tipo: bloque de cadera como superserie A y las letras de antes corridas
   ok(forma(e.diasTipo.pa.items) === 'almeja:A,aducpelota:A,sentadilla:,pmrmanc:B,elevcolgado:B', 'Pierna A empieza con almeja y pelota: ' + forma(e.diasTipo.pa.items));
@@ -86,7 +86,9 @@ const ENPAUSA = d => !!d && d.rest === true && d.pausa === true && (d.items || [
   ok(ENPAUSA(e.dias['2026-12-13']) && ENPAUSA(e.dias['2026-12-17']) && ENPAUSA(e.dias['2026-12-20']), 'hoy y los días de pierna de la semana siguiente quedan en pausa');
   ok(e.dias['2026-12-07'].tipo === 'pa' && e.dias['2026-12-07'].items[0].hr === '10,10,9', 'el lunes hecho queda como se hizo');
   ok(e.dias['2026-12-11'].tipo === 'pb' && e.dias['2026-12-11'].items.length === 3, 'el viernes pasado sin hacer no se toca');
-  ok(e.dias['2026-12-14'].tipo === 'ta' && e.dias['2026-12-18'].tipo === 'tb' && e.dias['2026-12-16'].tipo === 'cd', 'torso y cardio de la semana siguiente siguen igual');
+  ok(e.dias['2026-12-14'].tipo === 'ta' && e.dias['2026-12-18'].tipo === 'tb', 'el torso de la semana siguiente sigue igual');
+  const sinCardio = d => !!d && d.rest === true && !d.pausa && !d.tipo && (d.items || []).length === 0;
+  ok(sinCardio(e.dias['2026-12-16']) && sinCardio(e.dias['2026-12-19']), 'cero cardio: miércoles y sábado quedan en descanso, sin marca de pausa');
 
   // 4. en pantalla: la semana siguiente muestra los días en pausa
   await page.click('.bottomnav [data-t="semana"]'); await page.click('[data-a="wk-next"]'); await page.waitForTimeout(600);
@@ -124,7 +126,7 @@ const ENPAUSA = d => !!d && d.rest === true && d.pausa === true && (d.items || [
   const sem = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27'].map(f => e.dias[f]);
   const res = sem.map(d => !d ? '-' : d.pausa ? 'P' : d.rest ? 'D' : d.tipo);
   ok(res.filter(x => x === 'P').length === 2 && res.filter(x => x === 'ta' || x === 'tb').length === 2 && !res.some(x => x === 'pa' || x === 'pb'), 'semana del 21 dic: dos de torso y dos en pausa, sin pierna: ' + res.join(' '));
-  ok(res[2] === 'cd' && res[5] === 'cd', 'el cardio aparte sigue en miércoles y sábado: ' + res.join(' '));
+  ok(!res.includes('cd'), 'cero cardio también en la semana nueva: ' + res.join(' '));
 
   // 9. terminada la pausa, la pierna vuelve sola y con el bloque de cadera
   await page.clock.setSystemTime(new Date('2027-01-11T09:00:00-05:00'));
@@ -136,6 +138,7 @@ const ENPAUSA = d => !!d && d.rest === true && d.pausa === true && (d.items || [
   const ene = ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17'].map(f => e.dias[f]);
   const tiposEne = ene.map(d => !d ? '-' : d.pausa ? 'P' : d.rest ? 'D' : d.tipo);
   ok(!tiposEne.includes('P') && tiposEne.filter(x => x === 'pa' || x === 'pb').length === 2 && tiposEne.filter(x => x === 'ta' || x === 'tb').length === 2, 'semana del 11 ene: vuelve la pierna, sin pausa: ' + tiposEne.join(' '));
+  ok(tiposEne[2] === 'cd' && tiposEne[5] === 'cd', 'y vuelve el cardio en miércoles y sábado: ' + tiposEne.join(' '));
   const pierna = ene.find(d => d && (d.tipo === 'pa' || d.tipo === 'pb'));
   ok(pierna && pierna.items[0].g === 'A' && ['almeja', 'abdlateral'].includes(pierna.items[0].ex), 'y el día de pierna empieza con el bloque de cadera');
   await page.screenshot({ path: path.join(SALIDA, 'rod5-vuelve.png'), fullPage: true });

@@ -2351,6 +2351,7 @@ function planConCardio(ws, plan){
   var c = cicloCfg(), w = S.weeks[ws] || emptyWeek(ws);
   /* primero la pausa: el día tipo pausado deja su día en pausa (no en descanso), así el cardio aparte no lo toma */
   window.Ciclo.conPausa(plan, c.pausa, ws, w.days.map(function(d, i){ return diaTerminado(d) ? i : -1; }).filter(function(i){ return i >= 0; }));
+  if (cardioEnPausa(c, ws)) return plan;
   var pasados = w.days.map(function(d, i){ return dayPast(ws, i) && !isToday(ws, i) ? i : -1; }).filter(function(i){ return i >= 0; });
   var yaCardio = w.days.map(function(d, i){ return c.cardio.tipo && d.tipo === c.cardio.tipo && hasDayContent(d) && !d.rest ? i : -1; }).filter(function(i){ return i >= 0; });
   return window.Ciclo.conCardio(plan, c.cardio, pasados, yaCardio);
@@ -2471,7 +2472,9 @@ function torsoBInicial(){
    Mientras dura la terapia (12 sesiones, 3 por semana) nada de carga en la rodilla: Pierna A y Pierna B quedan en pausa
    hasta la semana del 11 ene 2027 y la semana es solo de torso. Para cuando vuelvan, los dos días tipo empiezan con una
    superserie de cadera: abductor y aductor sin carga en la rodilla (almeja y pelota en A, abducción de lado y Copenhague
-   en B). Los días de pierna de esta semana y la siguiente que todavía no se han hecho quedan en pausa */
+   en B). Cero cardio durante la terapia: el día tipo del cardio aparte entra en la misma pausa y vuelve con la pierna.
+   Los días de pierna de esta semana y la siguiente que todavía no se han hecho quedan en pausa; los de cardio, en
+   descanso (sin marca de pausa: no son días del ciclo y la semana nueva no debe contarlos) */
 var RODILLA_1213 = 'rodilla-2026-12-13';
 var PAUSA_1213 = { hasta: '2027-01-11', motivo: 'la terapia de rodilla' };
 var BLOQUE_CADERA = {
@@ -2485,7 +2488,9 @@ var BLOQUE_CADERA = {
   ]
 };
 function bloqueCadera(cual){ return BLOQUE_CADERA[cual].map(function(x){ var it = newItem(x.ex); it.sets = x.sets; it.reps = x.reps; it.rest = x.rest; it.kg = ''; it.note = x.note; delete it.sug; return it; }); }
-function pausaNombres(pz){ return pz ? pz.tipos.map(tipoNombre).join(' y ') : ''; }
+function pausaNombres(pz){ if (!pz) return ''; var n = pz.tipos.map(tipoNombre); return n.length > 1 ? n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1] : n.join(''); }
+/* el cardio aparte se pausa poniendo su día tipo en la pausa: esas semanas no se carga en ningún día */
+function cardioEnPausa(c, ws){ return !!c.cardio.tipo && window.Ciclo.pausaActiva(c.pausa, ws) && c.pausa.tipos.indexOf(c.cardio.tipo) >= 0; }
 function pausaFrase(pz){ return pz ? pausaNombres(pz) + ' en pausa' + (pz.motivo ? ' por ' + pz.motivo : '') + '; ' + (pz.tipos.length === 1 ? 'vuelve' : 'vuelven') + ' la semana del ' + fechaCorta(pz.hasta) : ''; }
 function rodillaInicial(){
   if (S.rodillaVisto || S.restaurando || S.dbState !== 'ok' || !S.loaded.k || !S.loaded.t || !S.defin.d || !S.proto.acquire) return;
@@ -2499,18 +2504,20 @@ function rodillaInicial(){
     var t = tipos[q], nuevos = window.Ciclo.grupoAlInicio(t.items || [], bloqueCadera(q));
     if (nuevos) { t.items = nuevos; markKey('t:' + t.id); nBloque++; }
   });
-  if (!c.pausa) c.pausa = { tipos: [tipos.piernaA.id, tipos.piernaB.id], hasta: PAUSA_1213.hasta, motivo: PAUSA_1213.motivo };
-  var nDias = 0, cm = curMonday();
+  if (!c.pausa) c.pausa = { tipos: [tipos.piernaA.id, tipos.piernaB.id].concat(c.cardio.tipo ? [c.cardio.tipo] : []), hasta: PAUSA_1213.hasta, motivo: PAUSA_1213.motivo };
+  var nDias = 0, nCardio = 0, cm = curMonday();
   [cm, shiftWeek(cm, 1)].forEach(function(ws){
     if (weekBlocked(ws) || !S.weeks[ws] || !window.Ciclo.pausaActiva(c.pausa, ws)) return;
     S.weeks[ws].days.forEach(function(d, i){
       if (!d.tipo || c.pausa.tipos.indexOf(d.tipo) < 0 || d.rest || diaTerminado(d) || !diaPendiente(ws, i)) return;
-      d.rest = true; d.items = []; d.tipo = null; d.name = ''; delete d.descarga; copiarBloques(d, null); d.pausa = true;
-      markDirty({ kind: 'day', ws: ws, i: i }); nDias++;
+      var esCardio = d.tipo === c.cardio.tipo;
+      d.rest = true; d.items = []; d.tipo = null; d.name = ''; delete d.descarga; copiarBloques(d, null);
+      if (esCardio) nCardio++; else { d.pausa = true; nDias++; }
+      markDirty({ kind: 'day', ws: ws, i: i });
     });
   });
   c.ajustes = (c.ajustes || []).concat([RODILLA_1213]); S.cicloDocs.principal = c; markKey('k:principal');
-  showToast(pausaFrase(c.pausa) + (nDias ? '. Quedaron en pausa ' + nDias + (nDias === 1 ? ' día' : ' días') + ' de estas semanas' : '') + (nBloque ? '. Al volver, empiezan con la superserie de cadera (abductores y aductores).' : '.'));
+  showToast(pausaFrase(c.pausa) + (nDias ? '. Quedaron en pausa ' + nDias + (nDias === 1 ? ' día' : ' días') + ' de pierna' : '') + (nCardio ? (nDias ? ' y ' : '. Quedaron en descanso ') + nCardio + (nCardio === 1 ? ' de cardio' : ' de cardio') : '') + (nBloque ? '. Al volver, empiezan con la superserie de cadera (abductores y aductores).' : '.'));
   requestRender();
 }
 /* pone el día tipo de cardio en los días de cardio de esta semana y la siguiente que no tengan nada y no hayan pasado */
@@ -2518,6 +2525,7 @@ function cardioLlenar(c){
   if (!c.cardio.tipo) return 0;
   var n = 0, cm = curMonday();
   [cm, shiftWeek(cm, 1)].forEach(function(ws){
+    if (cardioEnPausa(c, ws)) return;
     /* solo semanas ya armadas: una semana vacía se arma sola después y el cardio entra por el plan */
     if (weekBlocked(ws) || !S.weeks[ws] || !hasContent(S.weeks[ws])) return;
     c.cardio.dias.forEach(function(i){
