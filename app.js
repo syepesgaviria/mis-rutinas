@@ -1342,7 +1342,7 @@ function vSemana(){
     '<button type="button" class="sqbtn" data-a="wk-next" aria-label="Semana siguiente">' + ic('right', 20, 2) + '</button></div>' +
     (desk && w ? '<div class="deskstats">' + statHtml(dn.days, 'días de fuerza', st.fuerzaDays) + statHtml(dn.sets, 'series', st.sets) + statHtml(fmtNum(dn.min), 'min de cardio', fmtNum(st.min)) + '</div>' : '') +
     (desk ? '<button type="button" class="btn deskhist" data-a="open-hist">' + ic('hist', 18) + 'Historial</button>' : '') +
-    '</div>' + vAvisoPeso() + (S.local ? '<p class="localnote">Tus datos se guardan solo en este navegador.</p>' : '') + vAvisoRespaldo() + vAvisoDescarga() + vAislados() + offBanner() + pendSlot() + migBanner(ws);
+    '</div>' + vAvisoPeso() + (S.local ? '<p class="localnote">Tus datos se guardan solo en este navegador.</p>' : '') + vAvisoRespaldo() + vAvisoPausa(ws) + vAvisoDescarga() + vAislados() + offBanner() + pendSlot() + migBanner(ws);
   if (!w) {
     /* sin lectura definitiva de este intervalo no se ofrece crear: una ausencia de caché no es una ausencia */
     var waiting = S.dbState === 'loading' || (S.dbState === 'ok' && (!inRangoWeek(ws) || !S.defin.d || S.legacyMode == null || (S.legacyMode && !S.defin.w)));
@@ -2329,6 +2329,12 @@ function semanasParaDescarga(objetivo){
   return out;
 }
 function descargaInfo(objetivo){ var c = cicloCfg(); return window.Ciclo.descargaRecomendada(semanasParaDescarga(objetivo), c.descargaCada, 3); }
+/* aviso fijo mientras la semana que se ve está en pausa: el aviso al aplicarla dura unos segundos y se puede perder */
+function vAvisoPausa(ws){
+  if (S.dbState !== 'ok') return '';
+  var c = cicloCfg(); if (!window.Ciclo.pausaActiva(c.pausa, ws)) return '';
+  return '<div class="banner pend" role="status"><span>' + esc(pausaFrase(c.pausa)) + '.</span><span class="row2"><button type="button" class="linkbtn sm" data-a="open-ciclocfg">Ver o cambiar</button></span></div>';
+}
 function vAvisoDescarga(){
   if (S.dbState !== 'ok' || cicloCfg().orden.length < 2) return '';
   var cur = curMonday(), next = shiftWeek(cur, 1);
@@ -2495,7 +2501,7 @@ function pausaFrase(pz){ return pz ? pausaNombres(pz) + ' en pausa' + (pz.motivo
 function rodillaInicial(){
   if (S.rodillaVisto || S.restaurando || S.dbState !== 'ok' || !S.loaded.k || !S.loaded.t || !S.defin.d || !S.proto.acquire) return;
   var c = cicloCfg(); if ((c.ajustes || []).indexOf(RODILLA_1213) >= 0) { S.rodillaVisto = true; return; }
-  if (todayIso() < '2026-12-13') return; /* se pidió el 13 dic: antes de esa fecha no aplica */
+  if (todayIso() < '2026-12-12') return; /* se pidió la noche del 12 dic (hora de Colombia): antes no aplica */
   var tipos = {}; tiposList().forEach(function(t){ var q = planTipoDe(t); if ((q === 'piernaA' || q === 'piernaB') && !tipos[q]) tipos[q] = t; });
   if (!tipos.piernaA || !tipos.piernaB) return; /* no es el plan de Santiago */
   S.rodillaVisto = true;

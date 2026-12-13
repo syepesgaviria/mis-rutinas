@@ -1,4 +1,4 @@
-/* Recorrido del ajuste único de la rodilla del 13 dic 2026 a tamaño iPhone, con un respaldo mínimo armado aquí (no usa
+/* Recorrido del ajuste único de la rodilla (pedido la noche del 12 dic 2026, hora de Colombia) a tamaño iPhone, con un respaldo mínimo armado aquí (no usa
    datos personales). Tendinitis rotuliana con abductores y aductores débiles: Pierna A y Pierna B quedan en pausa hasta
    la semana del 11 ene 2027 y empiezan con una superserie de cadera para cuando vuelvan. Los días de pierna sin hacer de
    esta semana y la siguiente quedan en pausa; los hechos, los pasados y los de torso no se tocan. La semana nueva se
@@ -56,7 +56,7 @@ const ENPAUSA = d => !!d && d.rest === true && d.pausa === true && (d.items || [
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'es-CO', timezoneId: 'America/Bogota' });
   const page = await ctx.newPage();
-  await page.clock.setSystemTime(new Date('2026-12-13T12:30:00-05:00'));
+  await page.clock.setSystemTime(new Date('2026-12-12T21:40:00-05:00'));
   const errores = []; page.on('pageerror', e => errores.push(e.message)); page.on('console', m => { if (m.type() === 'error') errores.push(m.text()); });
   await page.goto(BASE, { waitUntil: 'load' }); await quieto(page);
   await page.click('.bottomnav [data-t="progreso"]'); await page.click('[data-a="open-datos"]');
@@ -94,6 +94,8 @@ const ENPAUSA = d => !!d && d.rest === true && d.pausa === true && (d.items || [
   await page.click('.bottomnav [data-t="semana"]'); await page.click('[data-a="wk-next"]'); await page.waitForTimeout(600);
   const tarjetas = await page.locator('.daycard').allInnerTexts();
   ok(tarjetas.filter(t => /En pausa/.test(t)).length === 2 && tarjetas.some(t => /Torso A/.test(t)) && tarjetas.some(t => /Torso B/.test(t)), 'la semana siguiente: dos días en pausa, Torso A y Torso B');
+  const banner = await page.locator('.banner.pend').first().innerText().catch(() => '');
+  ok(/en pausa por la terapia de rodilla/.test(banner) && /11 ene 2027/.test(banner), 'la semana muestra un aviso fijo de la pausa: ' + banner);
   await page.screenshot({ path: path.join(SALIDA, 'rod2-semana-siguiente.png'), fullPage: true });
 
   // 5. el ciclo muestra la pausa y su fecha de regreso
