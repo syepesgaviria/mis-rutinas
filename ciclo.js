@@ -25,6 +25,10 @@ function normalizar(doc){
   /* cardio aparte: un día tipo (solo cardio) que se carga en ciertos días de descanso al armar la semana */
   var cd = o.cardio && typeof o.cardio === 'object' ? o.cardio : null;
   extra.cardio = { tipo: cd && typeof cd.tipo === 'string' && cd.tipo ? cd.tipo : null, dias: cd && Array.isArray(cd.dias) ? diasValidos(cd.dias) : [2, 5], configurado: !!cd };
+  /* pausa de días tipo (13 dic 2026): { tipos, hasta (lunes ISO, primera semana sin pausa), motivo }; si no se lee bien, no hay pausa */
+  var pz = o.pausa && typeof o.pausa === 'object' ? o.pausa : null;
+  var pzTipos = pz && Array.isArray(pz.tipos) ? unicos(pz.tipos.filter(function(x){ return typeof x === 'string' && x; })) : [];
+  if (pzTipos.length && typeof pz.hasta === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(pz.hasta)) extra.pausa = { tipos: pzTipos, hasta: pz.hasta, motivo: typeof pz.motivo === 'string' ? pz.motivo : '' };
   var dc = parseInt(o.descargaCada, 10); extra.descargaCada = dc >= 2 && dc <= 20 ? dc : 6;
   var df = parseFloat(o.factorDescarga); extra.factorDescarga = df >= 0.3 && df <= 0.9 ? Math.round(df * 100) / 100 : 0.6;
   var out = { orden: orden, dias: dias, equipo: equipo };
@@ -77,6 +81,34 @@ function conCardio(plan, cardio, pasados, yaTenia){
     if (plan.reemplazados && (yaTenia || []).indexOf(x.i) >= 0) plan.reemplazados = plan.reemplazados.filter(function(i){ return i !== x.i; });
   });
   return plan;
+}
+
+/* PAUSA (13 dic 2026, tendinitis rotuliana de Santiago: pierna en pausa mientras dura la terapia). Mientras la semana
+   empieza antes de pausa.hasta, los pasos del ciclo que caen en un día tipo pausado no se cargan: el día queda en pausa
+   (un descanso marcado) y el ciclo sigue su orden, así al terminar la pausa retoma donde iba y los días de la semana
+   se conservan. hechos: índices que no se tocan */
+function pausaActiva(pausa, ws){ return !!pausa && Array.isArray(pausa.tipos) && pausa.tipos.length > 0 && typeof pausa.hasta === 'string' && typeof ws === 'string' && ws < pausa.hasta; }
+function conPausa(plan, pausa, ws, hechos){
+  if (!pausaActiva(pausa, ws)) return plan;
+  plan.dias.forEach(function(x){
+    if ((x.accion !== 'tipo' && x.accion !== 'mantener') || pausa.tipos.indexOf(x.tipo) < 0 || (hechos || []).indexOf(x.i) >= 0) return;
+    /* mantener sin hacer = el día ya tenía ese plan: ahora se quita */
+    if (x.accion === 'mantener' && plan.reemplazados && plan.reemplazados.indexOf(x.i) < 0) plan.reemplazados.push(x.i);
+    x.accion = 'pausa';
+  });
+  return plan;
+}
+
+/* BLOQUE AL INICIO (13 dic 2026): pone los ejercicios nuevos como grupo A al principio y corre una letra los grupos que
+   ya había (A pasa a B, B a C...). Devuelve una lista nueva, o null si algún grupo ya usa la Z o un ejercicio nuevo ya
+   está en el día. No cambia la lista de entrada */
+function grupoAlInicio(items, nuevos){
+  var copia = (items || []).map(function(x){ var o = {}; Object.keys(x).forEach(function(k){ o[k] = x[k]; }); return o; });
+  if (copia.some(function(x){ return x.g && !/^[A-Y]$/.test(x.g); })) return null;
+  if (copia.some(function(x){ return (nuevos || []).some(function(n){ return n.ex === x.ex; }); })) return null;
+  copia.forEach(function(x){ if (x.g) x.g = String.fromCharCode(x.g.charCodeAt(0) + 1); });
+  var ns = (nuevos || []).map(function(x){ var o = {}; Object.keys(x).forEach(function(k){ o[k] = x[k]; }); o.g = 'A'; return o; });
+  return ns.concat(copia);
 }
 
 /* asignación de una semana vacía: N pasos del ciclo en los días elegidos (ordenados); el resto descansa */
@@ -168,5 +200,5 @@ function mover(orden, i, dir){
   var t = o[i]; o[i] = o[j]; o[j] = t; return o;
 }
 
-window.Ciclo = { DIAS_POR_DEFECTO: DIAS_POR_DEFECTO, normalizar: normalizar, diasPara: diasPara, partida: partida, armar: armar, reorganizar: reorganizar, mover: mover, conCardio: conCardio, proyeccionEstado: proyeccionEstado, diasValidos: diasValidos, rachaDescarga: rachaDescarga, descargaRecomendada: descargaRecomendada, seriesDescarga: seriesDescarga, grupoNuevoAlFinal: grupoNuevoAlFinal };
+window.Ciclo = { DIAS_POR_DEFECTO: DIAS_POR_DEFECTO, normalizar: normalizar, diasPara: diasPara, partida: partida, armar: armar, reorganizar: reorganizar, mover: mover, conCardio: conCardio, pausaActiva: pausaActiva, conPausa: conPausa, grupoAlInicio: grupoAlInicio, proyeccionEstado: proyeccionEstado, diasValidos: diasValidos, rachaDescarga: rachaDescarga, descargaRecomendada: descargaRecomendada, seriesDescarga: seriesDescarga, grupoNuevoAlFinal: grupoNuevoAlFinal };
 })();

@@ -207,4 +207,40 @@ prueba('grupo nuevo al final: si la forma no es la esperada no adivina y devuelv
   assert.strictEqual(C.grupoNuevoAlFinal([], OP_TB), null, 'día vacío');
 });
 
+/* PAUSA y BLOQUE AL INICIO (13 dic 2026): pierna en pausa por la tendinitis rotuliana; bloque de cadera al volver */
+const PZ = { tipos: ['pa', 'pb'], hasta: '2027-01-11', motivo: 'la terapia de rodilla' };
+prueba('normalizar conserva una pausa bien formada y descarta una rota', () => {
+  assert.deepStrictEqual(C.normalizar({ orden: ['pa'], pausa: PZ }).pausa, PZ);
+  assert.strictEqual(C.normalizar({ pausa: { tipos: [], hasta: '2027-01-11' } }).pausa, undefined, 'sin tipos');
+  assert.strictEqual(C.normalizar({ pausa: { tipos: ['pa'], hasta: '11 ene' } }).pausa, undefined, 'fecha ilegible');
+  assert.strictEqual(C.normalizar({}).pausa, undefined, 'sin pausa');
+});
+prueba('pausaActiva: solo en semanas que empiezan antes de hasta', () => {
+  assert.strictEqual(C.pausaActiva(PZ, '2027-01-04'), true);
+  assert.strictEqual(C.pausaActiva(PZ, '2027-01-11'), false, 'la semana de hasta ya no está en pausa');
+  assert.strictEqual(C.pausaActiva(undefined, '2026-12-14'), false);
+});
+prueba('conPausa: los pasos pausados quedan en pausa, el ciclo sigue su orden y el cardio no toma esos días', () => {
+  const orden = ['pa', 'tb', 'pb', 'ta'];
+  const plan = C.conCardio(C.conPausa(C.armar(orden, 0, [0, 3, 4, 6]), PZ, '2026-12-14', []), { tipo: 'cd', dias: [0, 2, 5] }, [], []);
+  assert.deepStrictEqual(plan.dias.map(x => x.accion + (x.tipo ? ':' + x.tipo : '')), ['pausa:pa', 'descanso', 'tipo:cd', 'tipo:tb', 'pausa:pb', 'tipo:cd', 'tipo:ta']);
+  assert.strictEqual(plan.siguiente, 0, 'el puntero avanza por los cuatro pasos');
+  const fuera = C.conPausa(C.armar(orden, 0, [0, 3, 4, 6]), PZ, '2027-01-11', []);
+  assert.deepStrictEqual(fuera.dias.filter(x => x.accion === 'tipo').map(x => x.tipo), orden, 'terminada la pausa, vuelve la pierna');
+});
+prueba('conPausa al reorganizar: un día hecho no se toca y uno que ya tenía la pierna se marca como reemplazado', () => {
+  const dias = [{ i: 0, tipo: 'pa', hecho: true }, { i: 3, tipo: 'tb', contenido: true }, { i: 4, tipo: 'pb', contenido: true }];
+  const plan = C.conPausa(C.reorganizar(['pa', 'tb', 'pb', 'ta'], 0, dias, [3, 4, 6]), PZ, '2026-12-14', [0]);
+  assert.deepStrictEqual(plan.dias.filter(x => x.accion !== 'descanso').map(x => x.i + x.accion), ['0mantener', '3mantener', '4pausa', '6tipo']);
+  assert.ok(plan.reemplazados.indexOf(4) >= 0);
+});
+prueba('grupoAlInicio: el bloque nuevo entra como A y los grupos que había corren una letra', () => {
+  const items = [{ ex: 'sentadilla', g: '' }, { ex: 'hipthrust', g: 'A' }, { ex: 'femoral', g: 'A' }, { ex: 'pared', g: 'C' }];
+  const r = C.grupoAlInicio(items, [{ ex: 'almeja', rest: '' }, { ex: 'aducpelota', rest: '0:45' }]);
+  assert.deepStrictEqual(r.map(x => x.ex + ':' + x.g), ['almeja:A', 'aducpelota:A', 'sentadilla:', 'hipthrust:B', 'femoral:B', 'pared:D']);
+  assert.strictEqual(items[1].g, 'A', 'la lista de entrada no cambia');
+  assert.strictEqual(C.grupoAlInicio(r, [{ ex: 'almeja' }]), null, 'si el ejercicio ya está, no lo repite');
+  assert.strictEqual(C.grupoAlInicio([{ ex: 'x', g: 'Z' }], [{ ex: 'almeja' }]), null, 'sin letra libre');
+});
+
 console.log(n + ' pruebas pasadas' + (process.exitCode ? ', con fallos' : ''));
