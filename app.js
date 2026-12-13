@@ -2188,7 +2188,8 @@ function vDatos(t){
       (f.err ? '<p class="err" role="alert" style="margin-top:8px">' + esc(f.err) + '</p>' : '') +
       (S.confirm === 'restaurar' && f.insp ? '<div class="confirm" style="margin-top:12px"><p><b>' + esc(f.nombre || 'Respaldo') + '</b>' + (f.insp.exportado ? ' · guardado el ' + esc(fechaCorta(f.insp.exportado)) : '') + '</p><p>Contiene ' + esc(f.insp.resumen.dias + f.insp.resumen.semanas) + ' días o semanas, ' + esc(f.insp.resumen.diasTipo) + ' días tipo, ' + esc(f.insp.resumen.ejercicios) + ' ejercicios propios, ' + esc(f.insp.resumen.pesos) + ' pesajes, ' + esc(f.insp.resumen.medidas) + ' medidas y ' + esc(f.insp.resumen.fotos) + ' fotos.</p><p>Se reemplaza todo lo que hay ahora en este dispositivo. No se puede deshacer.</p><div class="row2"><button type="button" class="btn btn-danger-solid" data-a="resp-restaurar-ok"' + (f.ocupado ? ' disabled' : '') + '>Restaurar</button><button type="button" class="btn" data-a="resp-cancel">Cancelar</button></div></div>' : '') + '</div>';
     if (S.legacy && Object.keys(S.legacy).length) b += '<div class="card"><p><b>Formato anterior</b></p><p class="hint small" style="margin-top:4px">Hay semanas guardadas en el formato anterior (una semana por documento).</p><div class="row2" style="margin-top:10px"><button type="button" class="btn btn-sm" data-a="open-mig">Migración</button></div></div>';
-    b += '<p class="hint small">Versión de la app: ' + esc(window.RutinasRuntime.version) + '</p>';
+    /* con la publicación instalada (la del service worker), para saber si ya llegó una versión nueva */
+    b += '<p class="hint small">Versión de la app: ' + esc(window.RutinasRuntime.version) + (S.swVersion ? ' · publicación ' + esc(S.swVersion.slice(0, 6)) : '') + '</p>';
   }
   return '<section class="view">' + topbar(t.from || 'Progreso', 'Datos y respaldo') + '<div class="vbody">' + b + '</div></section>';
 }
@@ -3802,6 +3803,8 @@ function registrarSw(){
     if (!Object.keys(dirty).length && !Object.keys(S.cola).length && !S.stack.length) { location.reload(); return; }
     showToast('Versión nueva lista.', function(){ location.reload(); }, 'Actualizar', true);
   });
+  navigator.serviceWorker.addEventListener('message', function(e){ var m = e.data || {}; if ((m.tipo === 'version' || m.tipo === 'sw-activo') && m.version) { S.swVersion = m.version; requestRender(); } });
+  navigator.serviceWorker.ready.then(function(reg){ if (reg.active) reg.active.postMessage({ tipo: 'version' }); }).catch(function(){});
   navigator.serviceWorker.register('sw.js').then(function(reg){
     /* buscar actualizaciones cada vez que la app vuelve al frente, no solo al abrirla */
     document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') reg.update().catch(function(){}); });
